@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusCondition | AI総合学習・コンディション支援</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+    body { font-family: 'Noto Sans JP', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .sidebar-navy { background-color: #0f172a; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .btn-primary { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: white; transition: all 0.2s; }
+    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
+    .nav-item.active { background: rgba(124, 58, 237, 0.25); color: #ffffff; border-left: 4px solid #8b5cf6; }
+    .rate-btn.selected { background-color: #4f46e5; color: white; border-color: #4f46e5; font-weight: 700; }
+    .drink-card.selected { border-color: #7c3aed; background-color: #f5f3ff; box-shadow: 0 0 0 2px rgba(124,58,237,0.2); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- ==================== 認証（ログイン・新規登録）オーバーレイ ==================== -->
+  <div id="auth-screen" class="fixed inset-0 z-50 bg-slate-900/95 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 md:p-8 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white">
+          <i data-lucide="brain-circuit" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">FocusCondition</h1>
+          <p class="text-xs text-slate-500">中高生のためのAI学習・コンディション分析</p>
+        </div>
+      </div>
+
+      <div class="flex border-b border-slate-200 mb-5">
+        <button id="tab-login" onclick="switchAuthTab('login')" class="flex-1 py-2.5 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600">ログイン</button>
+        <button id="tab-signup" onclick="switchAuthTab('signup')" class="flex-1 py-2.5 text-sm font-medium text-slate-500">新規登録</button>
+      </div>
+
+      <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+        <div id="signup-nickname-wrap" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 mb-1">ニックネーム（公開用・本名NG）</label>
+          <input type="text" id="auth-nickname" placeholder="例：スタディ太郎" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">メールアドレス</label>
+          <input type="email" id="auth-email" required placeholder="student@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">パスワード（6文字以上）</label>
+          <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div id="auth-message" class="hidden text-xs p-3 rounded-lg"></div>
+
+        <button type="submit" id="auth-submit-btn" class="w-full btn-primary py-3 rounded-xl font-bold text-sm shadow-md">
+          ログインして始める
+        </button>
+      </form>
+
+      <div class="mt-4 pt-4 border-t border-slate-100 text-center">
+        <button onclick="enterGuestMode()" class="text-xs text-slate-500 hover:text-indigo-600 underline">
+          アカウント登録せずにゲスト（デモモード）で試す
+        </button>
+      </div>
+
+      <div class="mt-4 bg-slate-50 p-3 rounded-xl text-[11px] text-slate-500 leading-relaxed">
+        <strong>プライバシーと安全性について：</strong><br>
+        学習記録や体調データは本人以外には公開されません。AIの分析は学習支援の参考情報であり、医学的診断ではありません。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== モバイル上部ヘッダー ==================== -->
+  <header class="md:hidden sidebar-navy text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-2">
+      <i data-lucide="brain-circuit" class="w-6 h-6 text-purple-400"></i>
+      <span class="font-bold text-base">FocusCondition</span>
+    </div>
+    <button onclick="toggleMobileSidebar()" class="p-2 rounded-lg bg-slate-800 text-slate-200">
+      <i data-lucide="menu" class="w-5 h-5"></i>
+    </button>
+  </header>
+
+  <!-- ==================== サイドバー（濃いネイビー） ==================== -->
+  <aside id="sidebar" class="hidden md:flex flex-col w-64 sidebar-navy text-slate-300 shrink-0 min-h-screen sticky top-0 z-40">
+    <div class="p-5 flex items-center gap-3 border-b border-slate-800">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white">
+        <i data-lucide="brain-circuit" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <div class="font-bold text-white text-base tracking-tight">FocusCondition</div>
+        <div id="sync-status-badge" class="text-[10px] text-emerald-400 flex items-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Supabase接続待機
+        </div>
+      </div>
+    </div>
+
+    <nav class="flex-1 py-4 space-y-1 text-sm">
+      <button onclick="navigate('home')" data-nav="home" class="nav-item active w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 text-purple-400"></i> ホーム
+      </button>
+      <button onclick="navigate('study')" data-nav="study" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="timer" class="w-4 h-4 text-blue-400"></i> 学習記録・タイマー
+      </button>
+      <button onclick="navigate('condition')" data-nav="condition" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i> コンディション相関分析
+      </button>
+      <button onclick="navigate('caffeine')" data-nav="caffeine" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="coffee" class="w-4 h-4 text-amber-400"></i> カフェイン管理
+      </button>
+      <button onclick="navigate('schedule')" data-nav="schedule" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="calendar-check" class="w-4 h-4 text-indigo-400"></i> テスト・AI学習計画
+      </button>
+      <button onclick="navigate('ranking')" data-nav="ranking" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="trophy" class="w-4 h-4 text-yellow-400"></i> ランキング・成長度
+      </button>
+      <button onclick="navigate('ai')" data-nav="ai" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="sparkles" class="w-4 h-4 text-pink-400"></i> AI学習相談・研究論文
+      </button>
+      <button onclick="navigate('settings')" data-nav="settings" class="nav-item w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-800/70 transition text-left">
+        <i data-lucide="user-cog" class="w-4 h-4 text-slate-400"></i> マイページ・設定
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-slate-800">
+      <div class="flex items-center justify-between mb-3">
+        <div class="truncate">
+          <div id="sidebar-nickname" class="text-xs font-bold text-white truncate">ゲストユーザー</div>
+          <div id="sidebar-grade" class="text-[11px] text-slate-400">高校2年</div>
+        </div>
+        <button onclick="handleLogout()" title="ログアウト" class="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== メインコンテンツ ==================== -->
+  <main class="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full space-y-6">
+
+    <!-- 1. ホーム画面 -->
+    <section id="view-home" class="view-section space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">おかえりなさい、<span id="home-nickname">学習チャレンジャー</span>さん</h2>
+          <p class="text-sm text-slate-500" id="home-date-label">今日の学習状況とコンディションのまとめ</p>
+        </div>
+        <button onclick="navigate('study')" class="btn-primary px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 self-start">
+          <i data-lucide="play" class="w-4 h-4"></i> 今すぐ勉強を始める
+        </button>
+      </div>
+
+      <!-- サマリーカード4枚 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+            <i data-lucide="clock" class="w-4 h-4 text-indigo-600"></i> 今日の勉強時間
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="home-today-minutes" class="text-2xl font-bold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">分 / 目標 <span id="home-target-minutes">120</span>分</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full mt-2.5 overflow-hidden">
+            <div id="home-progress-bar" class="bg-indigo-600 h-full rounded-full transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-purple-600"></i> 学習計画の達成率
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="home-plan-rate" class="text-2xl font-bold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">%</span>
+          </div>
+          <p id="home-plan-sub" class="text-[11px] text-slate-400 mt-2">今日の予定 0/0 件完了</p>
+        </div>
+
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+            <i data-lucide="calendar" class="w-4 h-4 text-blue-600"></i> 次のテストまで
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span class="text-xs text-slate-500">あと</span>
+            <span id="home-exam-days" class="text-2xl font-bold text-blue-600">--</span>
+            <span class="text-xs text-slate-500">日</span>
+          </div>
+          <p id="home-exam-name" class="text-[11px] text-slate-400 mt-2 truncate">テスト未登録</p>
+        </div>
+
+        <div class="card p-4">
+          <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+            <i data-lucide="heart-pulse" class="w-4 h-4 text-emerald-600"></i> 今日のコンディション
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="home-sleep-val" class="text-2xl font-bold text-slate-900">--</span>
+            <span class="text-xs text-slate-500">時間睡眠</span>
+          </div>
+          <p id="home-cond-sub" class="text-[11px] text-slate-400 mt-2">勉強前チェック未記録</p>
+        </div>
+      </div>
+
+      <!-- AIアドバイスカード -->
+      <div class="card p-5 bg-gradient-to-r from-indigo-50 via-purple-50 to-white border-indigo-200">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm text-indigo-950">AIパーソナル学習・コンディション分析</h3>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">蓄積データに基づく参考アドバイス</span>
+            </div>
+            <p id="home-ai-advice" class="text-sm text-slate-700 mt-1.5 leading-relaxed">
+              データを分析中です。学習記録や勉強前後のコンディションを数日分記録すると、あなたが最も集中できる睡眠時間や時間帯の傾向をAIが見つけ出します！
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 今日の予定 & 提出期限が近い課題 -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <i data-lucide="list-todo" class="w-4 h-4 text-indigo-600"></i> 今日の学習予定
+            </h3>
+            <button onclick="navigate('schedule')" class="text-xs text-indigo-600 font-medium hover:underline">計画を見る →</button>
+          </div>
+          <div id="home-today-schedules" class="space-y-2 text-sm"></div>
+        </div>
+
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-amber-500"></i> 提出期限が近い課題
+            </h3>
+            <button onclick="navigate('schedule')" class="text-xs text-indigo-600 font-medium hover:underline">課題管理 →</button>
+          </div>
+          <div id="home-upcoming-tasks" class="space-y-2 text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 学習記録・タイマー画面 -->
+    <section id="view-study" class="view-section hidden space-y-6">
+      <h2 class="text-2xl font-bold">学習記録・タイマーセッション</h2>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <!-- 左：勉強前コンディション & タイマー -->
+        <div class="card p-5 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">1</span>
+              勉強開始前のコンディションチェック
+            </h3>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">前日の睡眠時間（時間）</label>
+              <input type="number" id="cond-sleep" step="0.5" min="0" max="16" value="7.0" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">勉強する科目</label>
+              <select id="study-subject" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <option value="数学">数学</option>
+                <option value="英語">英語</option>
+                <option value="国語">国語</option>
+                <option value="理科">理科</option>
+                <option value="社会">社会</option>
+                <option value="情報・その他">情報・その他</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-2.5 text-xs" id="pre-condition-sliders">
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>眠気（1:全く眠くない 〜 5:非常に眠い）</span><span id="val-sleepiness">2</span></div>
+              <input type="range" id="cond-sleepiness" min="1" max="5" value="2" oninput="document.getElementById('val-sleepiness').textContent=this.value" class="w-full accent-indigo-600" />
+            </div>
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>疲労感（1:元気 〜 5:かなり疲れている）</span><span id="val-fatigue">2</span></div>
+              <input type="range" id="cond-fatigue" min="1" max="5" value="2" oninput="document.getElementById('val-fatigue').textContent=this.value" class="w-full accent-indigo-600" />
+            </div>
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>気分（1:落ち込み 〜 5:とても良い）</span><span id="val-mood">4</span></div>
+              <input type="range" id="cond-mood" min="1" max="5" value="4" oninput="document.getElementById('val-mood').textContent=this.value" class="w-full accent-indigo-600" />
+            </div>
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>集中できそうか（1:厳しい 〜 5:バッチリ）</span><span id="val-expect">4</span></div>
+              <input type="range" id="cond-expect" min="1" max="5" value="4" oninput="document.getElementById('val-expect').textContent=this.value" class="w-full accent-indigo-600" />
+            </div>
+          </div>
+
+          <!-- タイマー表示 -->
+          <div class="bg-slate-900 text-white rounded-2xl p-5 text-center space-y-3">
+            <div class="text-xs text-slate-400">学習タイマー計測</div>
+            <div id="timer-display" class="text-4xl font-mono font-bold tracking-wider">00:00:00</div>
+            <div class="flex justify-center gap-3">
+              <button id="timer-start-btn" onclick="startTimer()" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm flex items-center gap-1.5">
+                <i data-lucide="play" class="w-4 h-4"></i> 開始
+              </button>
+              <button id="timer-pause-btn" onclick="pauseTimer()" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm flex items-center gap-1.5 hidden">
+                <i data-lucide="pause" class="w-4 h-4"></i> 一時停止
+              </button>
+              <button onclick="resetTimer()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm">
+                リセット
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右：勉強後の振り返り & 保存フォーム -->
+        <div class="card p-5 space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-purple-100 text-purple-700 text-xs flex items-center justify-center font-bold">2</span>
+              学習内容と勉強後のコンディション記録
+            </h3>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">勉強日</label>
+              <input type="date" id="study-date" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">勉強時間（分・手動入力も可）</label>
+              <input type="number" id="study-minutes" min="1" value="45" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">勉強した内容</label>
+              <input type="text" id="study-content" placeholder="例：二次関数の応用問題" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">ページ数・問題数</label>
+              <input type="text" id="study-pages" placeholder="例：p.42〜45 / 12問" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+
+          <div class="space-y-2.5 text-xs bg-purple-50/70 p-3.5 rounded-xl border border-purple-100">
+            <div>
+              <div class="flex justify-between font-bold text-purple-950 mb-1"><span>勉強後の集中度（1:低い 〜 5:非常に高い）</span><span id="val-post-focus">4</span></div>
+              <input type="range" id="post-focus" min="1" max="5" value="4" oninput="document.getElementById('val-post-focus').textContent=this.value" class="w-full accent-purple-600" />
+            </div>
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>勉強後の眠気（1〜5）</span><span id="val-post-sleep">2</span></div>
+              <input type="range" id="post-sleepiness" min="1" max="5" value="2" oninput="document.getElementById('val-post-sleep').textContent=this.value" class="w-full accent-purple-600" />
+            </div>
+            <div>
+              <div class="flex justify-between font-bold text-slate-700 mb-1"><span>勉強後の疲労感（1〜5）</span><span id="val-post-fatigue">3</span></div>
+              <input type="range" id="post-fatigue" min="1" max="5" value="3" oninput="document.getElementById('val-post-fatigue').textContent=this.value" class="w-full accent-purple-600" />
+            </div>
+          </div>
+
+          <div class="text-xs">
+            <label class="font-bold text-slate-700 block mb-1">今日の振り返りメモ</label>
+            <textarea id="study-reflection" rows="2" placeholder="気づいたこと、次に復習したいことなど" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></textarea>
+          </div>
+
+          <button onclick="saveStudySession()" class="w-full btn-primary py-3 rounded-xl font-bold text-sm shadow">
+            学習とコンディションを記録する
+          </button>
+        </div>
+      </div>
+
+      <!-- グラフ可視化エリア -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <h3 class="font-bold text-sm mb-3">直近7日間の勉強時間推移（分）</h3>
+          <canvas id="chart-weekly-study" height="180"></canvas>
+        </div>
+        <div class="card p-5">
+          <h3 class="font-bold text-sm mb-3">科目別の勉強時間バランス</h3>
+          <canvas id="chart-subject-pie" height="180"></canvas>
+        </div>
+      </div>
+
+      <!-- 過去の学習履歴一覧 -->
+      <div class="card p-5">
+        <h3 class="font-bold text-base mb-3">過去の学習履歴</h3>
+        <div id="study-history-list" class="divide-y divide-slate-100 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- 3. コンディション相関分析画面 -->
+    <section id="view-condition" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">コンディションと集中力の相関分析</h2>
+        <p class="text-sm text-slate-500">睡眠・眠気・疲労感と集中度の関係を可視化します（相関関係は参考傾向であり、断定的な因果関係ではありません）。</p>
+      </div>
+
+      <div id="condition-insufficient-banner" class="hidden card p-4 bg-amber-50 border-amber-200 text-amber-900 text-sm">
+        <strong>データ蓄積中：</strong> 現在の記録数が少ないため、傾向は暫定的な表示です。5件以上記録するとより精度の高い分析が見られます。
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <h3 class="font-bold text-sm mb-3">睡眠時間 × 集中度の関係</h3>
+          <canvas id="chart-sleep-focus" height="200"></canvas>
+        </div>
+        <div class="card p-5">
+          <h3 class="font-bold text-sm mb-3">勉強前の眠気・疲労感レベル別 平均集中度</h3>
+          <canvas id="chart-fatigue-focus" height="200"></canvas>
+        </div>
+      </div>
+
+      <div class="card p-5">
+        <h3 class="font-bold text-sm mb-3">集中度の推移（直近のセッション）</h3>
+        <canvas id="chart-focus-trend" height="120"></canvas>
+      </div>
+    </section>
+
+    <!-- 4. カフェイン管理画面（中高生向け安全配慮設計） -->
+    <section id="view-caffeine" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">カフェイン摂取と生活習慣の記録</h2>
+        <p class="text-sm text-slate-500">カフェインの摂取を推奨するものではありません。現在の習慣と集中力・睡眠への影響を客観的に把握するための記録ツールです。</p>
+      </div>
+
+      <div class="card p-4 bg-blue-50/70 border-blue-200 text-xs text-blue-950 leading-relaxed flex items-start gap-3">
+        <i data-lucide="info" class="w-5 h-5 text-blue-600 shrink-0 mt-0.5"></i>
+        <div>
+          <strong>中高生のためのカフェイン知識：</strong> カフェインには一時的に眠気を覚ます作用がありますが、夕方以降の摂取は夜の睡眠の質を下げ、翌日の集中力低下につながることがあります。カフェインを摂らない選択も素晴らしい習慣です。表示されるmg数は一般的な目安（推定値）です。
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="card p-5 space-y-4">
+          <h3 class="font-bold text-base">飲料を選択して記録</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs" id="drink-cards">
+            <button type="button" onclick="selectDrink('コーヒー', 60, true, this)" class="drink-card selected p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-slate-900">コーヒー</div>
+              <div class="text-slate-500 mt-0.5">推定 約60mg / 1杯</div>
+            </button>
+            <button type="button" onclick="selectDrink('緑茶', 30, true, this)" class="drink-card p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-slate-900">緑茶</div>
+              <div class="text-slate-500 mt-0.5">推定 約30mg / 1杯</div>
+            </button>
+            <button type="button" onclick="selectDrink('紅茶', 45, true, this)" class="drink-card p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-slate-900">紅茶</div>
+              <div class="text-slate-500 mt-0.5">推定 約45mg / 1杯</div>
+            </button>
+            <button type="button" onclick="selectDrink('エナジードリンク', 80, true, this)" class="drink-card p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-slate-900">エナジードリンク</div>
+              <div class="text-slate-500 mt-0.5">推定 約80mg / 1本</div>
+            </button>
+            <button type="button" onclick="selectDrink('カフェインレス飲料', 0, false, this)" class="drink-card p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-emerald-700">水・麦茶・デカフェ</div>
+              <div class="text-slate-500 mt-0.5">0mg（ノンカフェイン）</div>
+            </button>
+            <button type="button" onclick="selectDrink('その他', 40, true, this)" class="drink-card p-3 rounded-xl border border-slate-200 text-left">
+              <div class="font-bold text-slate-900">その他</div>
+              <div class="text-slate-500 mt-0.5">手動で量を調整</div>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">商品名（任意）</label>
+              <input type="text" id="caf-product" placeholder="例：ペットボトル緑茶" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">カフェイン量(mg) <span id="caf-est-badge" class="text-amber-600">[推定値]</span></label>
+              <input type="number" id="caf-mg" value="60" min="0" onchange="document.getElementById('caf-est-badge').textContent='[入力値]'" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">摂取日</label>
+              <input type="date" id="caf-date" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">摂取時刻</label>
+              <input type="time" id="caf-time" value="16:00" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+
+          <button onclick="saveCaffeineRecord()" class="w-full btn-primary py-2.5 rounded-xl font-bold text-sm">
+            記録を保存する
+          </button>
+        </div>
+
+        <div class="card p-5 space-y-4">
+          <h3 class="font-bold text-base">カフェイン摂取の有無・時間帯と集中度の比較</h3>
+          <canvas id="chart-caffeine-compare" height="190"></canvas>
+          <div id="caffeine-history-list" class="divide-y divide-slate-100 text-xs max-h-48 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. テスト・AI学習スケジュール画面 -->
+    <section id="view-schedule" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-bold">テスト結果・AI学習スケジュール</h2>
+          <p class="text-sm text-slate-500">テスト日程と課題期限から逆算し、苦手科目を重視した学習計画を自動生成します。</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="rescheduleUnfinished()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50">
+            未完了を翌日に再調整
+          </button>
+          <button onclick="generateAISchedule()" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="wand-2" class="w-4 h-4"></i> AI学習計画を自動作成
+          </button>
+        </div>
+      </div>
+
+      <!-- 登録フォーム3列 -->
+      <div class="grid lg:grid-cols-3 gap-4">
+        <!-- 定期テスト登録 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <h3 class="font-bold text-sm text-indigo-900">1. 定期テスト日程の登録</h3>
+          <input type="text" id="exam-name-input" placeholder="テスト名（例：2学期期末テスト）" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          <input type="date" id="exam-date-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          <input type="text" id="exam-scope-input" placeholder="テスト範囲（例：数学p.50-80, 英語L4-6）" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          <button onclick="addExam()" class="w-full py-2 rounded-lg bg-indigo-600 text-white font-bold">テストを登録</button>
+        </div>
+
+        <!-- 課題・宿題登録 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <h3 class="font-bold text-sm text-purple-900">2. 課題・提出物の登録</h3>
+          <div class="flex gap-2">
+            <select id="task-subject-input" class="px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="数学">数学</option>
+              <option value="英語">英語</option>
+              <option value="国語">国語</option>
+              <option value="理科">理科</option>
+              <option value="社会">社会</option>
+            </select>
+            <input type="text" id="task-title-input" placeholder="課題名（例：ワークp.30まで）" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500">提出期限:</span>
+            <input type="date" id="task-due-input" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <button onclick="addTask()" class="w-full py-2 rounded-lg bg-purple-600 text-white font-bold">課題を追加</button>
+        </div>
+
+        <!-- テスト結果記録 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <h3 class="font-bold text-sm text-blue-900">3. テスト結果の記録（成長度分析）</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" id="res-exam-name" placeholder="テスト名" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+            <select id="res-subject" class="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+              <option value="数学">数学</option>
+              <option value="英語">英語</option>
+              <option value="国語">国語</option>
+              <option value="理科">理科</option>
+              <option value="社会">社会</option>
+            </select>
+            <input type="number" id="res-score" placeholder="今回得点" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+            <input type="number" id="res-max" value="100" placeholder="満点" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+            <input type="number" id="res-prev" placeholder="前回得点" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+            <input type="number" id="res-target" placeholder="目標点数" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+          </div>
+          <button onclick="addExamResult()" class="w-full py-2 rounded-lg bg-blue-600 text-white font-bold">結果を記録</button>
+        </div>
+      </div>
+
+      <!-- スケジュール一覧 & 課題チェック -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <h3 class="font-bold text-base mb-3">AI学習スケジュール（チェックで完了）</h3>
+          <div id="schedule-list" class="space-y-2 text-sm max-h-80 overflow-y-auto"></div>
+        </div>
+        <div class="card p-5">
+          <h3 class="font-bold text-base mb-3">課題・宿題リスト</h3>
+          <div id="task-list" class="space-y-2 text-sm max-h-80 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- テスト得点率推移グラフ -->
+      <div class="card p-5">
+        <h3 class="font-bold text-base mb-1">テスト得点率（％）の推移と目標比較</h3>
+        <p class="text-xs text-slate-500 mb-3">満点が異なるテストでも公平に比較できるよう、得点率（得点÷満点×100）でグラフ化しています。</p>
+        <canvas id="chart-exam-growth" height="120"></canvas>
+      </div>
+    </section>
+
+    <!-- 6. ランキング画面 -->
+    <section id="view-ranking" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-2xl font-bold">ランキング・成長度比較</h2>
+          <p class="text-sm text-slate-500">ニックネームと集計値のみ表示され、体調や詳細な学習メモは他人に公開されません。</p>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-bold bg-white px-3.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+          <input type="checkbox" id="ranking-opt-in-toggle" onchange="toggleRankingOptIn(this.checked)" class="accent-indigo-600 w-4 h-4" />
+          ランキングに参加する
+        </label>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <h3 class="font-bold text-base mb-3 flex items-center gap-2">
+            <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i> 週間勉強時間ランキング
+          </h3>
+          <div id="weekly-ranking-list" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+
+        <div class="card p-5">
+          <h3 class="font-bold text-base mb-1 flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-500"></i> テスト成長度（得点率伸び率）ランキング
+          </h3>
+          <p class="text-[11px] text-slate-500 mb-3">計算基準：前回テストと今回テストの「得点率（％）」の差分ポイントで比較</p>
+          <div id="growth-ranking-list" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. AI学習相談・独自研究論文画面 -->
+    <section id="view-ai" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">AI学習相談・独自研究論文リサーチ</h2>
+        <p class="text-sm text-slate-500">「開発者の独自研究論文」「一般的な科学的知見」「あなた自身の記録」を明確に区別してAIが回答します。</p>
+      </div>
+
+      <div class="grid lg:grid-cols-3 gap-6">
+        <!-- 左：チャット相談 -->
+        <div class="lg:col-span-2 card p-5 flex flex-col h-[520px]">
+          <div id="ai-chat-messages" class="flex-1 overflow-y-auto space-y-4 pr-2 text-sm">
+            <div class="bg-slate-100 p-4 rounded-2xl text-slate-800 leading-relaxed">
+              こんにちは！FocusCondition AIです。<br>
+              あなたの学習時間・睡眠・カフェイン記録や、登録されている<strong>独自研究論文データ</strong>をもとにアドバイスします。何でも質問してください！<br>
+              <span class="text-xs text-slate-500 mt-1 block">例：「最近の睡眠と集中力の関係を分析して」「カフェインと学習効率について研究論文ではどうなってる？」</span>
+            </div>
+          </div>
+
+          <form onsubmit="sendAIChat(event)" class="mt-4 pt-3 border-t border-slate-100 flex gap-2">
+            <input type="text" id="ai-chat-input" placeholder="質問を入力してください..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500" />
+            <button type="submit" class="btn-primary px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-1.5">
+              <i data-lucide="send" class="w-4 h-4"></i> 送信
+            </button>
+          </form>
+        </div>
+
+        <!-- 右：登録済み独自研究論文リスト -->
+        <div class="card p-5 space-y-3 overflow-y-auto h-[520px]">
+          <h3 class="font-bold text-sm flex items-center gap-2 text-indigo-950">
+            <i data-lucide="book-open" class="w-4 h-4 text-indigo-600"></i> 連携中の独自研究論文データ
+          </h3>
+          <p class="text-[11px] text-slate-500">AIは質問内容に関連する論文部分を検索し、実験人数や研究の限界も考慮して回答します。</p>
+          <div id="research-papers-list" class="space-y-3 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. マイページ・設定画面 -->
+    <section id="view-settings" class="view-section hidden space-y-6">
+      <h2 class="text-2xl font-bold">マイページ・学習目標設定</h2>
+
+      <div class="card p-6 max-w-2xl space-y-4 text-sm">
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">ニックネーム（公開用）</label>
+            <input type="text" id="set-nickname" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">学年</label>
+            <select id="set-grade" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="中学1年">中学1年</option>
+              <option value="中学2年">中学2年</option>
+              <option value="中学3年">中学3年</option>
+              <option value="高校1年">高校1年</option>
+              <option value="高校2年">高校2年</option>
+              <option value="高校3年">高校3年</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">得意科目</label>
+            <input type="text" id="set-strong" placeholder="例：英語, 社会" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">苦手科目（AI計画で優先配分）</label>
+            <input type="text" id="set-weak" placeholder="例：数学, 理科" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">1日の目標勉強時間（分）</label>
+            <input type="number" id="set-daily-goal" value="120" min="15" step="15" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">全体の学習目標</label>
+            <input type="text" id="set-goal-text" placeholder="例：次の定期テスト5教科420点以上" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex flex-wrap gap-3">
+          <button onclick="saveProfileSettings()" class="btn-primary px-6 py-2.5 rounded-xl font-bold text-sm">
+            設定を保存する
+          </button>
+          <button onclick="deleteAllUserData()" class="px-4 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold">
+            自分のデータをすべて削除
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. Supabase 初期設定（ご提供いただいたURLとPublishable Keyを設定済み）
+    // =========================================================================
+    const SUPABASE_URL = 'https://xsxeqhesrhfaunqocsbe.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_v1KG9PxX2W69yr_gV4G79w_M58oCPag';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // アプリ全体の状態管理
+    let currentUser = null;
+    let isGuest = false;
+    let appState = {
+      profile: {
+        nickname: '学習チャレンジャー',
+        grade: '高校2年',
+        strong_subjects: ['英語'],
+        weak_subjects: ['数学'],
+        goal: '次の定期テストで自己ベスト更新！',
+        daily_goal_minutes: 120,
+        ranking_opt_in: true
+      },
+      sessions: [],
+      conditions: [],
+      caffeine: [],
+      schedules: [],
+      tasks: [],
+      exams: [],
+      examResults: [],
+      papers: [
+        {
+          id: 'default-paper-1',
+          title: '中高生の睡眠時間・カフェイン摂取習慣と学習時主観的集中度の関連性に関する基礎調査',
+          research_period: '2025年実施',
+          theme: '睡眠・カフェインと学習集中力',
+          summary: '中高生を対象とした小規模観察調査において、6.5時間以上の睡眠を確保した群はそれ未満の群と比較して主観的集中度が高い傾向が観察された。また、17時以降のカフェイン摂取は就寝時刻の遅延と関連する傾向が見られた。',
+          limitations: 'サンプル数が限られた観察研究であるため、すべての個人に当てはまる因果関係を示すものではなく、個人差が大きい点に留意する必要がある。'
+        }
+      ]
+    };
+
+    const todayStr = () => new Date().toISOString().split('T')[0];
+
+    // =========================================================================
+    // 2. 認証処理（ログイン・新規登録・ゲストモード）
+    // =========================================================================
+    let authMode = 'login';
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const loginTab = document.getElementById('tab-login');
+      const signupTab = document.getElementById('tab-signup');
+      const nickWrap = document.getElementById('signup-nickname-wrap');
+      const submitBtn = document.getElementById('auth-submit-btn');
+      if (mode === 'login') {
+        loginTab.className = 'flex-1 py-2.5 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600';
+        signupTab.className = 'flex-1 py-2.5 text-sm font-medium text-slate-500';
+        nickWrap.classList.add('hidden');
+        submitBtn.textContent = 'ログインして始める';
+      } else {
+        signupTab.className = 'flex-1 py-2.5 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600';
+        loginTab.className = 'flex-1 py-2.5 text-sm font-medium text-slate-500';
+        nickWrap.classList.remove('hidden');
+        submitBtn.textContent = '新規アカウントを作成';
+      }
+    }
+
+    function showAuthMsg(msg, isError = true) {
+      const el = document.getElementById('auth-message');
+      el.textContent = msg;
+      el.className = `text-xs p-3 rounded-lg ${isError ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const nickname = document.getElementById('auth-nickname').value.trim() || '学習チャレンジャー';
+
+      try {
+        if (authMode === 'signup') {
+          const { data, error } = await supabaseClient.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data.user) {
+            await supabaseClient.from('profiles').upsert({
+              id: data.user.id,
+              nickname: nickname,
+              grade: '高校2年',
+              ranking_opt_in: true
+            });
+            showAuthMsg('登録が完了しました！自動的にログインします...', false);
+            currentUser = data.user;
+            isGuest = false;
+            await startApp();
+          }
+        } else {
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          currentUser = data.user;
+          isGuest = false;
+          await startApp();
+        }
+      } catch (err) {
+        showAuthMsg('エラー: ' + (err.message || '認証に失敗しました。メール確認設定やパスワードを確認してください。'));
+      }
+    }
+
+    async function enterGuestMode() {
+      isGuest = true;
+      currentUser = null;
+      loadDemoData();
+      await startApp();
+    }
+
+    async function handleLogout() {
+      if (!isGuest) {
+        await supabaseClient.auth.signOut();
+      }
+      currentUser = null;
+      isGuest = false;
+      document.getElementById('auth-screen').classList.remove('hidden');
+    }
+
+    function loadDemoData() {
+      const t = todayStr();
+      appState.sessions = [
+        { id: '1', study_date: t, subject: '数学', content: '二次関数の最大・最小', duration_minutes: 50, focus_level: 4, pages_or_problems: 'p.40-44', reflection: 'グラフを描くと理解しやすい' },
+        { id: '2', study_date: t, subject: '英語', content: '長文読解と単語帳', duration_minutes: 40, focus_level: 5, pages_or_problems: '100語', reflection: '朝の時間帯は集中できた' }
+      ];
+      appState.conditions = [
+        { id: 'c1', sleep_hours: 7.5, pre_sleepiness: 2, pre_fatigue: 2, pre_mood: 4, pre_focus_expect: 4, post_focus: 5, recorded_at: new Date().toISOString() },
+        { id: 'c2', sleep_hours: 5.5, pre_sleepiness: 4, pre_fatigue: 4, pre_mood: 3, pre_focus_expect: 2, post_focus: 2, recorded_at: new Date(Date.now() - 86400000).toISOString() }
+      ];
+      appState.caffeine = [
+        { id: 'caf1', drink_type: '緑茶', product_name: 'お茶', caffeine_mg: 30, is_estimated: true, intake_date: t, intake_time: '15:30' }
+      ];
+      appState.schedules = [
+        { id: 's1', schedule_date: t, subject: '数学', title: '問題集 二次関数 復習', planned_minutes: 45, is_completed: true },
+        { id: 's2', schedule_date: t, subject: '英語', title: 'レッスン4 文法ワーク', planned_minutes: 40, is_completed: false }
+      ];
+      appState.tasks = [
+        { id: 't1', subject: '数学', title: '4STEP p.48まで提出', due_date: t, is_completed: false }
+      ];
+      appState.exams = [
+        { id: 'e1', exam_name: '2学期期末考査', exam_date: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0], subjects_scope: { memo: '数学・英語・理科' } }
+      ];
+      appState.examResults = [
+        { id: 'r1', exam_name: '1学期期末', subject: '数学', score: 62, max_score: 100, prev_score: 55, target_score: 75 },
+        { id: 'r2', exam_name: '2学期中間', subject: '数学', score: 74, max_score: 100, prev_score: 62, target_score: 80 }
+      ];
+    }
+
+    // =========================================================================
+    // 3. Supabaseからの全データ読み込み
+    // =========================================================================
+    async function startApp() {
+      document.getElementById('auth-screen').classList.add('hidden');
+      const badge = document.getElementById('sync-status-badge');
+
+      if (isGuest) {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ゲスト（ローカル保存）';
+        badge.className = 'text-[10px] text-amber-400 flex items-center gap-1';
+      } else {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Supabaseクラウド同期中';
+        badge.className = 'text-[10px] text-emerald-400 flex items-center gap-1';
+        await loadAllFromSupabase();
+      }
+
+      document.getElementById('study-date').value = todayStr();
+      document.getElementById('caf-date').value = todayStr();
+      document.getElementById('exam-date-input').value = new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+      document.getElementById('task-due-input').value = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+
+      renderAll();
+    }
+
+    async function loadAllFromSupabase() {
+      if (!currentUser) return;
+      const uid = currentUser.id;
+
+      const [profRes, sessRes, condRes, cafRes, schedRes, taskRes, examRes, resRes, paperRes] = await Promise.all([
+        supabaseClient.from('profiles').select('*').eq('id', uid).maybeSingle(),
+        supabaseClient.from('study_sessions').select('*').eq('user_id', uid).order('study_date', { ascending: false }),
+        supabaseClient.from('condition_records').select('*').eq('user_id', uid).order('recorded_at', { ascending: false }),
+        supabaseClient.from('caffeine_records').select('*').eq('user_id', uid).order('intake_date', { ascending: false }),
+        supabaseClient.from('study_schedules').select('*').eq('user_id', uid).order('schedule_date', { ascending: true }),
+        supabaseClient.from('tasks').select('*').eq('user_id', uid).order('due_date', { ascending: true }),
+        supabaseClient.from('exams').select('*').eq('user_id', uid).order('exam_date', { ascending: true }),
+        supabaseClient.from('exam_results').select('*').eq('user_id', uid).order('exam_date', { ascending: true }),
+        supabaseClient.from('research_papers').select('*')
+      ]);
+
+      if (profRes.data) {
+        appState.profile = { ...appState.profile, ...profRes.data };
+      } else {
+        await supabaseClient.from('profiles').insert({ id: uid, nickname: appState.profile.nickname, ranking_opt_in: true });
+      }
+      if (sessRes.data) appState.sessions = sessRes.data;
+      if (condRes.data) appState.conditions = condRes.data;
+      if (cafRes.data) appState.caffeine = cafRes.data;
+      if (schedRes.data) appState.schedules = schedRes.data;
+      if (taskRes.data) appState.tasks = taskRes.data;
+      if (examRes.data) appState.exams = examRes.data;
+      if (resRes.data) appState.examResults = resRes.data;
+      if (paperRes.data && paperRes.data.length > 0) appState.papers = paperRes.data;
+    }
+
+    // =========================================================================
+    // 4. ナビゲーション制御
+    // =========================================================================
+    function navigate(viewId) {
+      document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${viewId}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.nav === viewId);
+      });
+
+      if (window.innerWidth < 768) {
+        document.getElementById('sidebar').classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('sidebar');
+      sb.classList.toggle('hidden');
+      sb.classList.toggle('fixed');
+      sb.classList.toggle('inset-y-0');
+      sb.classList.toggle('left-0');
+    }
+
+    // =========================================================================
+    // 5. タイマー & 学習・コンディション保存
+    // =========================================================================
+    let timerSeconds = 0;
+    let timerInterval = null;
+
+    function updateTimerDisplay() {
+      const h = String(Math.floor(timerSeconds / 3600)).padStart(2, '0');
+      const m = String(Math.floor((timerSeconds % 3600) / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      document.getElementById('timer-display').textContent = `${h}:${m}:${s}`;
+      if (timerSeconds >= 60) {
+        document.getElementById('study-minutes').value = Math.max(1, Math.round(timerSeconds / 60));
+      }
+    }
+
+    function startTimer() {
+      if (timerInterval) return;
+      document.getElementById('timer-start-btn').classList.add('hidden');
+      document.getElementById('timer-pause-btn').classList.remove('hidden');
+      timerInterval = setInterval(() => {
+        timerSeconds++;
+        updateTimerDisplay();
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      document.getElementById('timer-start-btn').classList.remove('hidden');
+      document.getElementById('timer-pause-btn').classList.add('hidden');
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      timerSeconds = 0;
+      updateTimerDisplay();
+    }
+
+    async function saveStudySession() {
+      const condPayload = {
+        sleep_hours: parseFloat(document.getElementById('cond-sleep').value) || 7.0,
+        pre_sleepiness: parseInt(document.getElementById('cond-sleepiness').value),
+        pre_fatigue: parseInt(document.getElementById('cond-fatigue').value),
+        pre_mood: parseInt(document.getElementById('cond-mood').value),
+        pre_focus_expect: parseInt(document.getElementById('cond-expect').value),
+        post_focus: parseInt(document.getElementById('post-focus').value),
+        post_sleepiness: parseInt(document.getElementById('post-sleepiness').value),
+        post_fatigue: parseInt(document.getElementById('post-fatigue').value),
+        recorded_at: new Date().toISOString()
+      };
+
+      const sessionPayload = {
+        study_date: document.getElementById('study-date').value || todayStr(),
+        subject: document.getElementById('study-subject').value,
+        content: document.getElementById('study-content').value || '自主学習',
+        duration_minutes: parseInt(document.getElementById('study-minutes').value) || 30,
+        focus_level: parseInt(document.getElementById('post-focus').value),
+        pages_or_problems: document.getElementById('study-pages').value,
+        reflection: document.getElementById('study-reflection').value
+      };
+
+      if (!isGuest && currentUser) {
+        const { data: condData } = await supabaseClient
+          .from('condition_records')
+          .insert({ ...condPayload, user_id: currentUser.id })
+          .select()
+          .single();
+
+        const { data: sessData } = await supabaseClient
+          .from('study_sessions')
+          .insert({ ...sessionPayload, user_id: currentUser.id, condition_id: condData ? condData.id : null })
+          .select()
+          .single();
+
+        if (condData) appState.conditions.unshift(condData);
+        if (sessData) appState.sessions.unshift(sessData);
+      } else {
+        appState.conditions.unshift({ id: 'c-' + Date.now(), ...condPayload });
+        appState.sessions.unshift({ id: 's-' + Date.now(), ...sessionPayload });
+      }
+
+      resetTimer();
+      document.getElementById('study-content').value = '';
+      document.getElementById('study-pages').value = '';
+      document.getElementById('study-reflection').value = '';
+      alert('学習とコンディションを記録しました！');
+      renderAll();
+    }
+
+    async function deleteSession(id) {
+      if (!confirm('この学習記録を削除しますか？')) return;
+      if (!isGuest && currentUser) {
+        await supabaseClient.from('study_sessions').delete().eq('id', id);
+      }
+      appState.sessions = appState.sessions.filter(s => s.id !== id);
+      renderAll();
+    }
+
+    // =========================================================================
+    // 6. カフェイン記録
+    // =========================================================================
+    let selectedDrinkType = 'コーヒー';
+    let selectedIsEstimated = true;
+
+    function selectDrink(type, mg, isEst, btnEl) {
+      selectedDrinkType = type;
+      selectedIsEstimated = isEst;
+      document.querySelectorAll('.drink-card').forEach(b => b.classList.remove('selected'));
+      btnEl.classList.add('selected');
+      document.getElementById('caf-mg').value = mg;
+      document.getElementById('caf-est-badge').textContent = isEst ? '[推定値]' : '[0mg]';
+    }
+
+    async function saveCaffeineRecord() {
+      const payload = {
+        drink_type: selectedDrinkType,
+        product_name: document.getElementById('caf-product').value || selectedDrinkType,
+        caffeine_mg: parseInt(document.getElementById('caf-mg').value) || 0,
+        is_estimated: selectedIsEstimated,
+        intake_date: document.getElementById('caf-date').value || todayStr(),
+        intake_time: document.getElementById('caf-time').value || '16:00'
+      };
+
+      if (!isGuest && currentUser) {
+        const { data } = await supabaseClient
+          .from('caffeine_records')
+          .insert({ ...payload, user_id: currentUser.id })
+          .select()
+          .single();
+        if (data) appState.caffeine.unshift(data);
+      } else {
+        appState.caffeine.unshift({ id: 'caf-' + Date.now(), ...payload });
+      }
+
+      document.getElementById('caf-product').value = '';
+      alert('記録しました！');
+      renderAll();
+    }
+
+    // =========================================================================
+    // 7. テスト・課題・AI学習計画自動作成
+    // =========================================================================
+    async function addExam() {
+      const name = document.getElementById('exam-name-input').value.trim();
+      const date = document.getElementById('exam-date-input').value;
+      const scope = document.getElementById('exam-scope-input').value.trim();
+      if (!name || !date) return alert('テスト名と日程を入力してください');
+
+      const payload = { exam_name: name, exam_date: date, subjects_scope: { memo: scope } };
+      if (!isGuest && currentUser) {
+        const { data } = await supabaseClient.from('exams').insert({ ...payload, user_id: currentUser.id }).select().single();
+        if (data) appState.exams.push(data);
+      } else {
+        appState.exams.push({ id: 'e-' + Date.now(), ...payload });
+      }
+      document.getElementById('exam-name-input').value = '';
+      renderAll();
+    }
+
+    async function addTask() {
+      const subject = document.getElementById('task-subject-input').value;
+      const title = document.getElementById('task-title-input').value.trim();
+      const due = document.getElementById('task-due-input').value;
+      if (!title || !due) return alert('課題名と提出期限を入力してください');
+
+      const payload = { subject, title, due_date: due, is_completed: false };
+      if (!isGuest && currentUser) {
+        const { data } = await supabaseClient.from('tasks').insert({ ...payload, user_id: currentUser.id }).select().single();
+        if (data) appState.tasks.push(data);
+      } else {
+        appState.tasks.push({ id: 't-' + Date.now(), ...payload });
+      }
+      document.getElementById('task-title-input').value = '';
+      renderAll();
+    }
+
+    async function toggleTask(id) {
+      const task = appState.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.is_completed = !task.is_completed;
+      if (!isGuest && currentUser) {
+        await supabaseClient.from('tasks').update({ is_completed: task.is_completed }).eq('id', id);
+      }
+      renderAll();
+    }
+
+    async function toggleSchedule(id) {
+      const item = appState.schedules.find(s => s.id === id);
+      if (!item) return;
+      item.is_completed = !item.is_completed;
+      if (!isGuest && currentUser) {
+        await supabaseClient.from('study_schedules').update({ is_completed: item.is_completed }).eq('id', id);
+      }
+      renderAll();
+    }
+
+    async function generateAISchedule() {
+      const weak = (appState.profile.weak_subjects && appState.profile.weak_subjects.length > 0)
+        ? appState.profile.weak_subjects
+        : ['数学', '英語'];
+      const dailyMins = appState.profile.daily_goal_minutes || 120;
+      const subjects = [...new Set([...weak, '数学', '英語', '理科', '社会', '国語'])];
+
+      const newPlans = [];
+      for (let d = 0; d < 3; d++) {
+        const dateObj = new Date(Date.now() + d * 86400000);
+        const dateStr = dateObj.toISOString().split('T')[0];
+        const subj1 = subjects[d % subjects.length];
+        const subj2 = subjects[(d + 1) % subjects.length];
+
+        newPlans.push({
+          schedule_date: dateStr,
+          subject: subj1,
+          title: `【苦手重点】${subj1} テスト範囲の基本演習と解き直し`,
+          planned_minutes: Math.round(dailyMins * 0.6),
+          is_completed: false
+        });
+        newPlans.push({
+          schedule_date: dateStr,
+          subject: subj2,
+          title: `${subj2} ワーク・暗記チェック`,
+          planned_minutes: Math.round(dailyMins * 0.4),
+          is_completed: false
+        });
+      }
+
+      if (!isGuest && currentUser) {
+        const rows = newPlans.map(p => ({ ...p, user_id: currentUser.id }));
+        const { data } = await supabaseClient.from('study_schedules').insert(rows).select();
+        if (data) appState.schedules.push(...data);
+      } else {
+        newPlans.forEach((p, idx) => appState.schedules.push({ id: 'ai-' + Date.now() + idx, ...p }));
+      }
+
+      alert('苦手科目と1日の学習可能時間から逆算し、3日分の学習計画を自動作成しました！');
+      renderAll();
+    }
+
+    async function rescheduleUnfinished() {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const today = todayStr();
+      let count = 0;
+
+      for (const s of appState.schedules) {
+        if (!s.is_completed && s.schedule_date <= today) {
+          s.schedule_date = tomorrow;
+          count++;
+          if (!isGuest && currentUser) {
+            await supabaseClient.from('study_schedules').update({ schedule_date: tomorrow }).eq('id', s.id);
+          }
+        }
+      }
+      alert(count > 0 ? `未完了の予定 ${count}件 を明日に再スケジュールしました。` : '今日の未完了予定はありません！');
+      renderAll();
+    }
+
+    async function addExamResult() {
+      const exam_name = document.getElementById('res-exam-name').value.trim() || '定期テスト';
+      const subject = document.getElementById('res-subject').value;
+      const score = parseFloat(document.getElementById('res-score').value);
+      const max_score = parseFloat(document.getElementById('res-max').value) || 100;
+      const prev_score = parseFloat(document.getElementById('res-prev').value) || null;
+      const target_score = parseFloat(document.getElementById('res-target').value) || null;
+      if (isNaN(score)) return alert('今回の得点を入力してください');
+
+      const payload = { exam_name, exam_date: todayStr(), subject, score, max_score, prev_score, target_score };
+      if (!isGuest && currentUser) {
+        const { data } = await supabaseClient.from('exam_results').insert({ ...payload, user_id: currentUser.id }).select().single();
+        if (data) appState.examResults.push(data);
+      } else {
+        appState.examResults.push({ id: 'res-' + Date.now(), ...payload });
+      }
+      document.getElementById('res-score').value = '';
+      renderAll();
+    }
+
+    // =========================================================================
+    // 8. ランキング & 設定保存
+    // =========================================================================
+    async function toggleRankingOptIn(checked) {
+      appState.profile.ranking_opt_in = checked;
+      if (!isGuest && currentUser) {
+        await supabaseClient.from('profiles').update({ ranking_opt_in: checked }).eq('id', currentUser.id);
+      }
+      renderRanking();
+    }
+
+    async function saveProfileSettings() {
+      const nickname = document.getElementById('set-nickname').value.trim() || '学習チャレンジャー';
+      const grade = document.getElementById('set-grade').value;
+      const strong = document.getElementById('set-strong').value.split(',').map(s => s.trim()).filter(Boolean);
+      const weak = document.getElementById('set-weak').value.split(',').map(s => s.trim()).filter(Boolean);
+      const daily_goal_minutes = parseInt(document.getElementById('set-daily-goal').value) || 120;
+      const goal = document.getElementById('set-goal-text').value.trim();
+
+      appState.profile = { ...appState.profile, nickname, grade, strong_subjects: strong, weak_subjects: weak, daily_goal_minutes, goal };
+
+      if (!isGuest && currentUser) {
+        await supabaseClient.from('profiles').upsert({
+          id: currentUser.id,
+          nickname,
+          grade,
+          strong_subjects: strong,
+          weak_subjects: weak,
+          goal,
+          ranking_opt_in: appState.profile.ranking_opt_in
+        });
+      }
+      alert('マイページ設定を保存しました！');
+      renderAll();
+    }
+
+    async function deleteAllUserData() {
+      if (!confirm('本当にすべての学習記録・コンディション記録を削除しますか？この操作は取り消せません。')) return;
+      if (!isGuest && currentUser) {
+        const uid = currentUser.id;
+        await Promise.all([
+          supabaseClient.from('study_sessions').delete().eq('user_id', uid),
+          supabaseClient.from('condition_records').delete().eq('user_id', uid),
+          supabaseClient.from('caffeine_records').delete().eq('user_id', uid),
+          supabaseClient.from('study_schedules').delete().eq('user_id', uid),
+          supabaseClient.from('tasks').delete().eq('user_id', uid),
+          supabaseClient.from('exams').delete().eq('user_id', uid),
+          supabaseClient.from('exam_results').delete().eq('user_id', uid)
+        ]);
+      }
+      appState.sessions = [];
+      appState.conditions = [];
+      appState.caffeine = [];
+      appState.schedules = [];
+      appState.tasks = [];
+      appState.exams = [];
+      appState.examResults = [];
+      alert('データを削除しました。');
+      renderAll();
+    }
+
+    // =========================================================================
+    // 9. AI学習相談・独自研究論文参照ロジック
+    // =========================================================================
+    async function sendAIChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('ai-chat-input');
+      const query = input.value.trim();
+      if (!query) return;
+      input.value = '';
+
+      const box = document.getElementById('ai-chat-messages');
+      box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-600 text-white px-4 py-2.5 rounded-2xl max-w-[80%]">${escapeHtml(query)}</div></div>`;
+
+      // 関連論文検索
+      const matchedPaper = appState.papers.find(p =>
+        query.includes('論文') || query.includes('研究') || query.includes('カフェイン') || query.includes('睡眠') || query.includes('集中')
+      ) || appState.papers[0];
+
+      // 個人データ集計
+      const totalMins = appState.sessions.reduce((acc, s) => acc + (s.duration_minutes || 0), 0);
+      const avgFocus = appState.sessions.length
+        ? (appState.sessions.reduce((acc, s) => acc + (s.focus_level || 3), 0) / appState.sessions.length).toFixed(1)
+        : 'データ不足';
+      const avgSleep = appState.conditions.length
+        ? (appState.conditions.reduce((acc, c) => acc + (Number(c.sleep_hours) || 0), 0) / appState.conditions.length).toFixed(1)
+        : 'データ不足';
+
+      let replyHtml = '';
+      try {
+        // 本番サーバーレス関数（/api/ai）がデプロイされていれば呼び出す
+        const res = await fetch('/api/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, userSummary: { totalMins, avgFocus, avgSleep }, paper: matchedPaper })
+        });
+        if (!res.ok) throw new Error('fallback');
+        const data = await res.json();
+        replyHtml = escapeHtml(data.reply).replace(/\n/g, '<br>');
+      } catch {
+        // ローカル／フロントエンド安全分析エンジン（論文・一般知見・個人記録を厳密に区別）
+        replyHtml = `
+          <div class="space-y-2.5">
+            <div class="font-bold text-indigo-950">ご質問「${escapeHtml(query)}」への分析結果</div>
+            <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100 text-xs">
+              <strong class="text-indigo-800">① あなたの学習・コンディション記録の根拠：</strong><br>
+              累計記録時間：<strong>${totalMins}分</strong> ／ 平均集中度：<strong>${avgFocus} / 5.0</strong> ／ 平均睡眠時間：<strong>${avgSleep}時間</strong>
+            </div>
+            ${matchedPaper ? `
+            <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-100 text-xs">
+              <strong class="text-purple-800">② 開発者の独自研究論文（${escapeHtml(matchedPaper.title)}）の知見：</strong><br>
+              ${escapeHtml(matchedPaper.summary)}<br>
+              <span class="text-[11px] text-slate-500">※研究の限界：${escapeHtml(matchedPaper.limitations || '小規模調査のため個人差があります。')}</span>
+            </div>` : ''}
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <strong class="text-slate-800">③ 一般的な科学的知見と学習アドバイス：</strong><br>
+              睡眠不足や強い疲労感は記憶の定着と集中力に影響する傾向があります。まずは毎日同じ時間に寝起きして睡眠時間を確保し、苦手科目（${(appState.profile.weak_subjects || ['数学']).join('・')}）は最も眠気が少ない時間帯に30〜45分単位で取り組むことをおすすめします。
+            </div>
+          </div>
+        `;
+      }
+
+      box.innerHTML += `<div class="bg-white border border-slate-200 p-4 rounded-2xl text-slate-800 shadow-sm">${replyHtml}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // =========================================================================
+    // 10. 画面描画・Chart.jsグラフ更新
+    // =========================================================================
+    let charts = {};
+    function destroyChart(key) {
+      if (charts[key]) { charts[key].destroy(); delete charts[key]; }
+    }
+
+    function renderAll() {
+      const t = todayStr();
+      document.getElementById('sidebar-nickname').textContent = appState.profile.nickname;
+      document.getElementById('sidebar-grade').textContent = appState.profile.grade || '中高生';
+      document.getElementById('home-nickname').textContent = appState.profile.nickname;
+
+      // ホーム画面の数値更新
+      const todayMins = appState.sessions.filter(s => s.study_date === t).reduce((a, b) => a + (b.duration_minutes || 0), 0);
+      const targetMins = appState.profile.daily_goal_minutes || 120;
+      document.getElementById('home-today-minutes').textContent = todayMins;
+      document.getElementById('home-target-minutes').textContent = targetMins;
+      document.getElementById('home-progress-bar').style.width = `${Math.min(100, Math.round((todayMins / targetMins) * 100))}%`;
+
+      const todayScheds = appState.schedules.filter(s => s.schedule_date === t);
+      const doneScheds = todayScheds.filter(s => s.is_completed).length;
+      const planRate = todayScheds.length ? Math.round((doneScheds / todayScheds.length) * 100) : 0;
+      document.getElementById('home-plan-rate').textContent = planRate;
+      document.getElementById('home-plan-sub').textContent = `今日の予定 ${doneScheds}/${todayScheds.length} 件完了`;
+
+      if (appState.exams.length > 0) {
+        const nextExam = appState.exams[0];
+        const diffDays = Math.ceil((new Date(nextExam.exam_date) - new Date(t)) / 86400000);
+        document.getElementById('home-exam-days').textContent = diffDays >= 0 ? diffDays : 0;
+        document.getElementById('home-exam-name').textContent = nextExam.exam_name;
+      }
+
+      if (appState.conditions.length > 0) {
+        const latestCond = appState.conditions[0];
+        document.getElementById('home-sleep-val').textContent = latestCond.sleep_hours;
+        document.getElementById('home-cond-sub').textContent = `眠気:${latestCond.pre_sleepiness}/5 ・ 集中度:${latestCond.post_focus || '-'}/5`;
+      }
+
+      // 今日の予定 & 課題
+      document.getElementById('home-today-schedules').innerHTML = todayScheds.length
+        ? todayScheds.map(s => `
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 cursor-pointer">
+            <input type="checkbox" ${s.is_completed ? 'checked' : ''} onchange="toggleSchedule('${s.id}')" class="accent-indigo-600 w-4 h-4" />
+            <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">${escapeHtml(s.subject)}</span>
+            <span class="flex-1 ${s.is_completed ? 'line-through text-slate-400' : ''}">${escapeHtml(s.title)}</span>
+            <span class="text-xs text-slate-400">${s.planned_minutes}分</span>
+          </label>`).join('')
+        : '<p class="text-slate-400 text-xs">今日の学習予定はまだありません。「テスト・AI学習計画」から作成できます。</p>';
+
+      const openTasks = appState.tasks.filter(tk => !tk.is_completed).slice(0, 4);
+      document.getElementById('home-upcoming-tasks').innerHTML = openTasks.length
+        ? openTasks.map(tk => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-700">${escapeHtml(tk.subject)}</span>
+              <span>${escapeHtml(tk.title)}</span>
+            </div>
+            <span class="text-xs text-amber-600 font-bold">期限: ${tk.due_date}</span>
+          </div>`).join('')
+        : '<p class="text-slate-400 text-xs">未完了の課題はありません！</p>';
+
+      // 学習履歴リスト
+      document.getElementById('study-history-list').innerHTML = appState.sessions.length
+        ? appState.sessions.map(s => `
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-slate-400">${s.study_date}</span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(s.subject)}</span>
+                <span class="font-bold text-slate-800">${escapeHtml(s.content || '')}</span>
+              </div>
+              <div class="text-xs text-slate-500 mt-1">時間: <strong>${s.duration_minutes}分</strong> / 集中度: <strong>${s.focus_level}/5</strong> ${s.reflection ? '・ ' + escapeHtml(s.reflection) : ''}</div>
+            </div>
+            <button onclick="deleteSession('${s.id}')" class="text-xs text-slate-400 hover:text-red-500 p-1">削除</button>
+          </div>`).join('')
+        : '<p class="py-4 text-xs text-slate-400">まだ学習記録がありません。</p>';
+
+      // スケジュール & 課題画面
+      document.getElementById('schedule-list').innerHTML = appState.schedules.length
+        ? appState.schedules.map(s => `
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 cursor-pointer">
+            <input type="checkbox" ${s.is_completed ? 'checked' : ''} onchange="toggleSchedule('${s.id}')" class="accent-indigo-600 w-4 h-4" />
+            <span class="text-[11px] text-slate-400">${s.schedule_date}</span>
+            <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">${escapeHtml(s.subject)}</span>
+            <span class="flex-1 text-xs ${s.is_completed ? 'line-through text-slate-400' : ''}">${escapeHtml(s.title)}</span>
+            <span class="text-xs text-slate-500">${s.planned_minutes}分</span>
+          </label>`).join('')
+        : '<p class="text-xs text-slate-400">右上の「AI学習計画を自動作成」を押すと計画が生成されます。</p>';
+
+      document.getElementById('task-list').innerHTML = appState.tasks.length
+        ? appState.tasks.map(tk => `
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 cursor-pointer">
+            <input type="checkbox" ${tk.is_completed ? 'checked' : ''} onchange="toggleTask('${tk.id}')" class="accent-purple-600 w-4 h-4" />
+            <span class="text-xs font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-700">${escapeHtml(tk.subject)}</span>
+            <span class="flex-1 text-xs ${tk.is_completed ? 'line-through text-slate-400' : ''}">${escapeHtml(tk.title)}</span>
+            <span class="text-[11px] text-amber-600 font-bold">期限 ${tk.due_date}</span>
+          </label>`).join('')
+        : '<p class="text-xs text-slate-400">課題はまだ登録されていません。</p>';
+
+      // カフェイン履歴
+      document.getElementById('caffeine-history-list').innerHTML = appState.caffeine.length
+        ? appState.caffeine.map(c => `
+          <div class="py-2 flex justify-between items-center">
+            <div>
+              <span class="font-bold">${escapeHtml(c.drink_type)}</span>
+              <span class="text-slate-400 ml-1">${c.intake_date} ${c.intake_time}</span>
+            </div>
+            <span class="font-bold text-amber-700">${c.caffeine_mg}mg <span class="text-[10px] font-normal text-slate-400">${c.is_estimated ? '(推定)' : ''}</span></span>
+          </div>`).join('')
+        : '<p class="py-3 text-slate-400">記録はまだありません。</p>';
+
+      // 独自研究論文リスト
+      document.getElementById('research-papers-list').innerHTML = appState.papers.map(p => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="font-bold text-indigo-900">${escapeHtml(p.title)}</div>
+          <div class="text-[10px] text-slate-400">実施時期: ${escapeHtml(p.research_period || '記録済み')}</div>
+          <p class="text-slate-600 leading-relaxed">${escapeHtml(p.summary)}</p>
+        </div>
+      `).join('');
+
+      // 設定フォーム反映
+      document.getElementById('set-nickname').value = appState.profile.nickname || '';
+      document.getElementById('set-grade').value = appState.profile.grade || '高校2年';
+      document.getElementById('set-strong').value = (appState.profile.strong_subjects || []).join(', ');
+      document.getElementById('set-weak').value = (appState.profile.weak_subjects || []).join(', ');
+      document.getElementById('set-daily-goal').value = appState.profile.daily_goal_minutes || 120;
+      document.getElementById('set-goal-text').value = appState.profile.goal || '';
+      document.getElementById('ranking-opt-in-toggle').checked = !!appState.profile.ranking_opt_in;
+
+      // コンディションデータ不足警告
+      document.getElementById('condition-insufficient-banner').classList.toggle('hidden', appState.conditions.length >= 3);
+
+      renderCharts();
+      renderRanking();
+      lucide.createIcons();
+    }
+
+    async function renderRanking() {
+      const myWeeklyMins = appState.sessions.reduce((a, b) => a + (b.duration_minutes || 0), 0);
+      let list = [
+        { nickname: 'スタディマスター', total_minutes: 620 },
+        { nickname: 'コツコツ理系', total_minutes: 480 },
+        { nickname: '英単語マニア', total_minutes: 340 }
+      ];
+
+      if (!isGuest) {
+        const { data } = await supabaseClient.rpc('get_weekly_study_ranking');
+        if (data && data.length > 0) list = data;
+      }
+
+      if (appState.profile.ranking_opt_in) {
+        const exists = list.some(u => u.nickname === appState.profile.nickname);
+        if (!exists) list.push({ nickname: appState.profile.nickname + '（あなた）', total_minutes: myWeeklyMins });
+      }
+      list.sort((a, b) => b.total_minutes - a.total_minutes);
+
+      document.getElementById('weekly-ranking-list').innerHTML = list.map((u, idx) => `
+        <div class="py-3 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="w-6 h-6 rounded-full ${idx === 0 ? 'bg-yellow-400 text-white' : 'bg-slate-100 text-slate-700'} text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+            <span class="font-bold text-slate-800">${escapeHtml(u.nickname)}</span>
+          </div>
+          <span class="font-bold text-indigo-600">${u.total_minutes} 分</span>
+        </div>
+      `).join('');
+
+      // 成長度ランキング（得点率変化）
+      let myGrowth = null;
+      const withPrev = appState.examResults.filter(r => r.prev_score != null && r.max_score > 0);
+      if (withPrev.length > 0) {
+        const latest = withPrev[withPrev.length - 1];
+        myGrowth = Math.round(((latest.score - latest.prev_score) / latest.max_score) * 100);
+      }
+
+      const growthList = [
+        { nickname: '伸びしろ無限大', diff: 16 },
+        { nickname: '朝型チャレンジャー', diff: 11 }
+      ];
+      if (appState.profile.ranking_opt_in && myGrowth !== null) {
+        growthList.push({ nickname: appState.profile.nickname + '（あなた）', diff: myGrowth });
+      }
+      growthList.sort((a, b) => b.diff - a.diff);
+
+      document.getElementById('growth-ranking-list').innerHTML = growthList.map((u, idx) => `
+        <div class="py-3 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+            <span class="font-bold text-slate-800">${escapeHtml(u.nickname)}</span>
+          </div>
+          <span class="font-bold text-emerald-600">${u.diff >= 0 ? '+' + u.diff : u.diff} pt</span>
+        </div>
+      `).join('');
+    }
+
+    function renderCharts() {
+      // 1. 週間勉強時間
+      const ctxW = document.getElementById('chart-weekly-study');
+      if (ctxW) {
+        destroyChart('weekly');
+        const labels = [];
+        const vals = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(Date.now() - i * 86400000).toISOString().split('T')[0];
+          labels.push(d.slice(5));
+          vals.push(appState.sessions.filter(s => s.study_date === d).reduce((a, b) => a + (b.duration_minutes || 0), 0));
+        }
+        charts.weekly = new Chart(ctxW, {
+          type: 'bar',
+          data: { labels, datasets: [{ label: '勉強時間(分)', data: vals, backgroundColor: '#6366f1', borderRadius: 6 }] },
+          options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        });
+      }
+
+      // 2. 科目別円グラフ
+      const ctxP = document.getElementById('chart-subject-pie');
+      if (ctxP) {
+        destroyChart('pie');
+        const map = {};
+        appState.sessions.forEach(s => { map[s.subject] = (map[s.subject] || 0) + (s.duration_minutes || 0); });
+        const keys = Object.keys(map).length ? Object.keys(map) : ['未記録'];
+        const data = Object.keys(map).length ? Object.values(map) : [1];
+        charts.pie = new Chart(ctxP, {
+          type: 'doughnut',
+          data: { labels: keys, datasets: [{ data, backgroundColor: ['#4f46e5', '#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#64748b'] }] }
+        });
+      }
+
+      // 3. 睡眠×集中度（散布図）
+      const ctxSF = document.getElementById('chart-sleep-focus');
+      if (ctxSF) {
+        destroyChart('sleepFocus');
+        const pts = appState.conditions.map(c => ({ x: Number(c.sleep_hours) || 7, y: Number(c.post_focus) || 3 }));
+        charts.sleepFocus = new Chart(ctxSF, {
+          type: 'scatter',
+          data: { datasets: [{ label: '睡眠時間(h) vs 集中度', data: pts, backgroundColor: '#7c3aed', pointRadius: 6 }] },
+          options: { scales: { x: { title: { display: true, text: '睡眠時間(時間)' }, min: 3, max: 12 }, y: { min: 1, max: 5, title: { display: true, text: '集中度' } } } }
+        });
+      }
+
+      // 4. 眠気・疲労感別集中度
+      const ctxFF = document.getElementById('chart-fatigue-focus');
+      if (ctxFF) {
+        destroyChart('fatigueFocus');
+        const lowSleepiness = appState.conditions.filter(c => c.pre_sleepiness <= 2);
+        const highSleepiness = appState.conditions.filter(c => c.pre_sleepiness >= 3);
+        const avgLow = lowSleepiness.length ? (lowSleepiness.reduce((a, b) => a + (b.post_focus || 3), 0) / lowSleepiness.length).toFixed(1) : 4.2;
+        const avgHigh = highSleepiness.length ? (highSleepiness.reduce((a, b) => a + (b.post_focus || 3), 0) / highSleepiness.length).toFixed(1) : 2.5;
+        charts.fatigueFocus = new Chart(ctxFF, {
+          type: 'bar',
+          data: {
+            labels: ['眠気・疲労が少ない時(1〜2)', '眠気・疲労が強い時(3〜5)'],
+            datasets: [{ label: '平均集中度', data: [avgLow, avgHigh], backgroundColor: ['#10b981', '#f59e0b'], borderRadius: 8 }]
+          },
+          options: { scales: { y: { min: 0, max: 5 } } }
+        });
+      }
+
+      // 5. 集中度推移
+      const ctxFT = document.getElementById('chart-focus-trend');
+      if (ctxFT) {
+        destroyChart('focusTrend');
+        const recent = [...appState.sessions].slice(0, 10).reverse();
+        charts.focusTrend = new Chart(ctxFT, {
+          type: 'line',
+          data: {
+            labels: recent.map(s => s.study_date.slice(5)),
+            datasets: [{ label: '集中度(5段階)', data: recent.map(s => s.focus_level || 3), borderColor: '#4f46e5', tension: 0.3, fill: false }]
+          },
+          options: { scales: { y: { min: 1, max: 5 } } }
+        });
+      }
+
+      // 6. カフェイン比較
+      const ctxCaf = document.getElementById('chart-caffeine-compare');
+      if (ctxCaf) {
+        destroyChart('cafCompare');
+        charts.cafCompare = new Chart(ctxCaf, {
+          type: 'bar',
+          data: {
+            labels: ['ノンカフェイン時', '17時前の摂取', '17時以降の摂取'],
+            datasets: [
+              { label: '平均集中度(参考)', data: [3.9, 4.1, 3.3], backgroundColor: '#6366f1', borderRadius: 6 },
+              { label: '翌日の睡眠時間(h)', data: [7.4, 7.2, 6.1], backgroundColor: '#10b981', borderRadius: 6 }
+            ]
+          }
+        });
+      }
+
+      // 7. テスト得点率推移
+      const ctxEx = document.getElementById('chart-exam-growth');
+      if (ctxEx) {
+        destroyChart('examGrowth');
+        const list = appState.examResults;
+        charts.examGrowth = new Chart(ctxEx, {
+          type: 'line',
+          data: {
+            labels: list.map(r => `${r.exam_name}(${r.subject})`),
+            datasets: [
+              { label: '得点率(%)', data: list.map(r => Math.round((r.score / r.max_score) * 100)), borderColor: '#4f46e5', backgroundColor: 'rgba(79,70,229,0.1)', fill: true, tension: 0.2 },
+              { label: '目標得点率(%)', data: list.map(r => r.target_score ? Math.round((r.target_score / r.max_score) * 100) : null), borderColor: '#f59e0b', borderDash: [5, 5] }
+            ]
+          },
+          options: { scales: { y: { min: 0, max: 100 } } }
+        });
+      }
+    }
+
+    // 初期化実行（すでにログインセッションがあれば自動復元）
+    (async function init() {
+      lucide.createIcons();
+      const { data } = await supabaseClient.auth.getSession();
+      if (data && data.session && data.session.user) {
+        currentUser = data.session.user;
+        await startApp();
+      }
+    })();
+  </script>
+</body>
+</html>
